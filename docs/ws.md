@@ -110,7 +110,7 @@ ws review --dry-run    # list what would be reviewed
 
 **Reading the reviews:** open `ws`. Reviewed workspaces show the verdict and the preview shows the
 report. `ws review` doesn't open sessions, so opening a reviewed workspace creates one, and its
-Claude window starts with `--continue`: the review conversation is right there. Ask follow-ups, or
+Claude window resumes the folder's latest conversation: the review is right there. Ask follow-ups, or
 have it check a claim, with the code at hand.
 
 **Untrusted input:** PR descriptions and code are written by others and could try to instruct
@@ -218,7 +218,7 @@ code on your Mac, as running it by hand would.
 | `WS_ROOT` | `~/github/.worktrees` | Where worktrees go |
 | `XDG_CONFIG_HOME` | `~/.config` | `ws/review.json`, `ws/serve.json` |
 | `XDG_STATE_HOME` | `~/.local/state` | `ws/reviews/`, `ws/serve-paused` |
-| `CLAUDE_CONFIG_DIR` | `~/.claude` | Where Claude keeps conversations (for `--continue`) |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | Where Claude keeps conversations (to resume the latest) |
 
 ## Tests
 

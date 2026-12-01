@@ -206,7 +206,9 @@ def claude_command(name, path)
   used = run('tmux', 'list-panes', '-a', '-F', "\#{@claude_color}").to_s.split
   color = previous_color(transcript) || CLAUDE_COLORS.find { !used.include?(_1) } ||
           CLAUDE_COLORS[name.sum % CLAUDE_COLORS.size]
-  claude = ['claude', '--ide', ('--continue' if transcript), '-n', name, "/color #{color}"].compact.shelljoin
+  # By its ID: --continue skips conversations `claude -p` started, like ws review's
+  resume = ['--resume', File.basename(transcript, '.jsonl')] if transcript
+  claude = ['claude', '--ide', *resume, '-n', name, "/color #{color}"].shelljoin
   # --ide connects to the workspace's Neovim, which may still be starting in window 1
   ["#{SELF} _await-ide #{path.shellescape}; #{claude}", color]
 end
