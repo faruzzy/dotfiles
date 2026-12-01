@@ -80,7 +80,9 @@ EOF
 printf '[user]\n  email = me@work\n' > "$HOME/.gitconfig-work"
 # Without a .zshrc, zsh starts its first-run wizard and swallows typed commands; no history file,
 # or killed shells write one after cleanup and leave the folder behind
-echo 'unset HISTFILE' > "$HOME/.zshrc"
+# Panes run login shells, whose path_helper puts Homebrew ahead of the stand-ins: the real claude
+# or npm would start. .zshrc runs after it, so the stand-ins come first again
+printf 'unset HISTFILE\npath=(%s $path)\n' "$T/stub" > "$HOME/.zshrc"
 
 # origin with main and a remote-only branch; the clone then misses one newer commit on main
 git init -q --bare "$T/origin.git"
