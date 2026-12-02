@@ -46,7 +46,8 @@ INDEX = File.join(CACHE, 'index.json')
 TEXT = File.join(CACHE, 'text') # one plain-text transcript per session, searched with rg
 LIVE = File.join(CACHE, 'live.json') # session id -> tmux pane, written when the picker opens
 INDEX_VERSION = 1
-CLAUDE = ENV.fetch('CLAUDE_COMMAND', 'claude')
+# --ide as in the claude alias: connects to the Neovim in the session's folder when exactly one offers it
+CLAUDE = ENV.fetch('CLAUDE_COMMAND', 'claude --ide').shellsplit
 # Subcommands run under the same Ruby: fzf's shell may find an older one first on PATH
 SELF = "#{RbConfig.ruby.shellescape} #{File.realpath(__FILE__).shellescape}"
 
@@ -403,7 +404,7 @@ def preview(id, query)
   end
 end
 
-def resume_command(m) = "cd #{m['cwd'].shellescape} && #{CLAUDE} --resume #{m['id']}"
+def resume_command(m) = "cd #{m['cwd'].shellescape} && #{CLAUDE.shelljoin} --resume #{m['id']}"
 
 # alt-o: the transcript in nvim, at the first match of the first search word
 def view(id, query)
@@ -449,7 +450,7 @@ def pick(query)
   abort "cr: #{m['cwd']} no longer exists; a session can only resume in its folder" unless Dir.exist?(m['cwd'].to_s)
   warn resume_command(m).dim
   Dir.chdir(m['cwd'])
-  exec(CLAUDE, '--resume', id)
+  exec(*CLAUDE, '--resume', id)
 end
 
 case ARGV.first
