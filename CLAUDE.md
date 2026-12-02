@@ -95,6 +95,8 @@ Gotchas:
 
 Prefix is `C-x` (not default `C-b`). Plugins via tpm: catppuccin/tmux, tmux-resurrect + tmux-continuum, vim-tmux-navigator.
 
+Resurrect restores Claude panes through `bin/claude-resume`, which resumes the conversation recorded in the save file's `claude` lines. Those come from the `@claude_session` pane option, which the Claude hooks set via `claude-tmux-status`; without the hooks a restored pane opens `cr .` instead. Resurrect `eval`s `@resurrect-processes`, so an entry containing `->` needs inner double quotes, or the `>` redirects to a file in whatever directory restore runs in.
+
 Popup bindings that run shell functions use `zsh -c "source ~/.functions.zsh; <fn>"`, never `zsh -ci`: background jobs started by `.zshrc` (e.g. Atuin's indexer) make fzf inside `$(...)` fail with `input/output error`.
 
 ### Git (`.gitconfig`, `.functions.zsh`)

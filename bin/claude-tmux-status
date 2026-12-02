@@ -1,6 +1,7 @@
 #!/bin/sh
 # Claude Code hook (ai-dotfiles claude/settings.json): records Claude's state on its tmux pane, as
-# pane options @claude (working or waiting) and @claude_since (epoch seconds), for the `ws` picker.
+# pane options @claude (working or waiting) and @claude_since (epoch seconds), for the `ws` picker,
+# and @claude_session (the conversation's id), for claude-resume after a tmux-resurrect restore.
 #
 #   claude-tmux-status working|waiting   set the state; since only moves when the state changes
 #   claude-tmux-status clear             Claude is exiting
@@ -11,9 +12,12 @@
 
 case "$1" in
   clear)
-    tmux set -pu -t "$TMUX_PANE" @claude \; set -pu -t "$TMUX_PANE" @claude_since
+    tmux set -pu -t "$TMUX_PANE" @claude \; set -pu -t "$TMUX_PANE" @claude_since \; \
+      set -pu -t "$TMUX_PANE" @claude_session
     ;;
   working | waiting)
+    session=$([ -t 0 ] || jq -r '.session_id // empty')
+    [ -n "$session" ] && tmux set -p -t "$TMUX_PANE" @claude_session "$session"
     [ "$(tmux show -pqv -t "$TMUX_PANE" @claude)" = "$1" ] && exit 0
     tmux set -p -t "$TMUX_PANE" @claude "$1" \; set -p -t "$TMUX_PANE" @claude_since "$(date +%s)"
     ;;

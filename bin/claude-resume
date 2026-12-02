@@ -1,0 +1,26 @@
+#!/bin/sh
+# claude-resume: brings back the Claude conversation a tmux pane had when tmux-resurrect saved it.
+#
+#   claude-resume          runs in each restored pane that had Claude (@resurrect-processes in
+#                          .tmux.conf) and resumes its conversation, or opens `cr .` when none
+#                          was recorded
+#   claude-resume save F   tmux-resurrect's post-save-layout hook: appends a `claude` line per
+#                          pane to the save file F, from the @claude_session pane option that
+#                          claude-tmux-status sets. Restore only reads the line types it knows.
+
+t=$(printf '\t')
+
+if [ "$1" = save ]; then
+  tmux list-panes -a -F "claude$t#{session_name}$t#{window_index}$t#{pane_index}$t#{@claude_session}" |
+    grep -v "$t\$" >>"$2"
+  exit 0
+fi
+
+last="${XDG_DATA_HOME:-$HOME/.local/share}/tmux/resurrect/last"
+id=$(tmux display -p -t "$TMUX_PANE" "#{session_name}$t#{window_index}$t#{pane_index}" |
+  awk -F "$t" 'NR == FNR { s = $1; w = $2; p = $3; next }
+    $1 == "claude" && $2 == s && $3 == w && $4 == p { id = $5 }
+    END { print id }' - "$last" 2>/dev/null)
+
+[ -n "$id" ] && exec claude --ide --resume "$id"
+exec cr .
