@@ -731,9 +731,9 @@ def stop_scripts(scripts)
   taken.()
 end
 
-def wait_until(seconds)
+def wait_until(seconds, every: 0.1)
   deadline = Time.now + seconds
-  sleep 0.1 until (done = yield) || Time.now > deadline
+  sleep every until (done = yield) || Time.now > deadline
   done
 end
 
@@ -946,7 +946,19 @@ rescue SystemExit => e
   raise
 end
 
+# The morning run ends before anyone is at the Mac, and a notification posted while the screen is
+# locked goes straight to Notification Center. Holds it (up to 10 hours) until the screen is
+# unlocked and the keyboard or mouse was used in the last minute
+def wait_for_user
+  wait_until(10 * 3600, every: 15) do
+    locked = stdout_of('ioreg', '-n', 'Root', '-d1').include?('"CGSSessionScreenIsLocked"=Yes')
+    idle = stdout_of('ioreg', '-c', 'IOHIDSystem')[/"HIDIdleTime" = (\d+)/, 1].to_i / 1e9
+    !locked && idle < 60
+  end
+end
+
 def mac_notification(text)
+  wait_for_user
   system('osascript', '-e', 'on run argv', '-e', 'display notification (item 1 of argv) with title "ws review"',
          '-e', 'end run', text)
 end

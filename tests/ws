@@ -68,6 +68,12 @@ case "$*" in
 esac
 GH
 chmod +x "$T/stub/gh"
+# Someone at the Mac, so --notify doesn't wait for a user (unlocked: no CGSSessionScreenIsLocked)
+cat > "$T/stub/ioreg" <<'IOREG'
+#!/bin/sh
+echo '"HIDIdleTime" = 0'
+IOREG
+chmod +x "$T/stub/ioreg"
 cat > "$HOME/.gitconfig" <<EOF
 [user]
   name = Personal
