@@ -6,6 +6,8 @@
 
 local results = { pass = 0, fail = 0, skip = 0 }
 local filter = vim.env.CHECK_FILTER or ''
+-- Checks write and open files by relative path, so they all start from tests/run's scratch directory
+local root = vim.fn.getcwd()
 
 local function out(line) io.stdout:write(line .. '\n') end
 
@@ -30,8 +32,10 @@ local function check(name, fn)
     results.fail = results.fail + 1
     out(('FAIL %s: %s'):format(name, tostring(err)))
   end
-  -- Each check starts from a clean slate
+  -- Each check starts from a clean slate. :cd also clears a window-local directory: one left by
+  -- :lcd puts the next checks' files in that check's folder, under another project root
   pcall(vim.cmd, 'silent! %bwipeout!')
+  vim.cmd.cd(root)
 end
 
 local function write(path, lines)
