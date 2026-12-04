@@ -12,7 +12,6 @@ local function get_custom_highlights(colors)
   local highlights = {
     -- Default Highlights
     CurSearch = vim.tbl_extend('force', inc_search, { style = { 'bold' } }),
-    CursorLineNr = { fg = colors.blue, style = { 'bold' } },
 
     FoldColumn = { fg = colors.surface1 },
     Folded = { bg = colors.surface0 },
@@ -20,12 +19,6 @@ local function get_custom_highlights(colors)
     FloatBorder = { fg = colors.blue, bg = colors.base },
     StatusLine = { fg = colors.text, bg = colors.base },
     TabLine = { fg = colors.text, bg = colors.surface0 },
-
-    -- Custom Highlights
-    WinBarDiagnosticError = { fg = colors.red, bg = colors.base },
-    WinBarDiagnosticWarn = { fg = colors.yellow, bg = colors.base },
-    WinBarDiagnosticHint = { fg = colors.teal, bg = colors.base },
-    WinBarDiagnosticInfo = { fg = colors.sky, bg = colors.base },
 
     -- Treesitter Highlights
     ['@label.vimdoc'] = { fg = colors.mauve, style = { 'bold' } },
@@ -49,7 +42,6 @@ local function get_custom_highlights(colors)
     EyelinerPrimary = { fg = colors.sapphire, style = { 'bold', 'underline' } },
     EyelinerSecondary = { fg = colors.pink, style = { 'underline' } },
 
-    -- Plugin Highlights
     -- LuaSnip
     LuasnipChoiceNodeActive = { link = 'Visual' },
     LuasnipChoiceNodePassive = { link = 'Visual' },
@@ -64,21 +56,6 @@ local function get_custom_highlights(colors)
     FzfLuaFzfPointer = { fg = colors.blue },
     FzfLuaFzfPrompt = { fg = colors.blue },
     FzfLuaTitle = { link = 'FzfLuaBorder' },
-
-    -- highlight-undo.nvim
-    HighlightUndo = { link = 'IncSearch' },
-    HighlightRedo = { link = 'IncSearch' },
-
-    -- markdown.nvim
-    RenderMarkdownCodeInline = inline_code,
-
-    -- nvim-cmp
-    CmpItemAbbr = { fg = colors.text },
-    CmpItemAbbrMatch = { fg = colors.blue },
-    CmpItemMenu = { fg = colors.surface2 },
-
-    -- nvim-lightbulb
-    LightBulbVirtText = { bg = colors.none },
 
     -- nvim-treesitter-context
     TreesitterContext = { fg = colors.text, bg = colors.mantle },

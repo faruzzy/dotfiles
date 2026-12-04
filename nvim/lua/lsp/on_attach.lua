@@ -2,7 +2,7 @@
 ---Sets up buffer-local keymaps and settings for LSP
 
 local lightbulb_ns = vim.api.nvim_create_namespace('lightbulb')
-local code_action_icon = vim.trim(require('config.theme').icons.code_action or '󰌵')
+local code_action_icon = '󰌵'
 
 local function enable_inlay_hints(client, bufnr)
   if client:supports_method(vim.lsp.protocol.Methods.textDocument_inlayHint, bufnr) then
