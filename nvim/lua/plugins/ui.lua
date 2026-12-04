@@ -22,6 +22,8 @@ return {
       },
       messages = { view_search = false },
       lsp = {
+        -- fidget.nvim shows progress
+        progress = { enabled = false },
         override = {
           ['vim.lsp.util.convert_input_to_markdown_lines'] = true,
           ['vim.lsp.util.stylize_markdown'] = true,

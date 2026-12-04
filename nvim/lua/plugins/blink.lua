@@ -176,7 +176,6 @@ return {
       'L3MON4D3/LuaSnip',
       build = 'make install_jsregexp',
     },
-    'rafamadriz/friendly-snippets',
     'folke/lazydev.nvim',
     'nvim-tree/nvim-web-devicons',
   },
