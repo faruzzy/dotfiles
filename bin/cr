@@ -188,8 +188,10 @@ def update_index
   end
   (old_sessions.keys - sessions.keys).each { FileUtils.rm_f(text_path(it)) }
   if changed || old_sessions.keys.sort != sessions.keys.sort
-    File.write("#{INDEX}.tmp", JSON.generate('version' => INDEX_VERSION, 'sessions' => sessions))
-    File.rename("#{INDEX}.tmp", INDEX)
+    # Per-process temp file: tmux-resurrect starts a cr in every restored pane at once
+    tmp = "#{INDEX}.#{Process.pid}.tmp"
+    File.write(tmp, JSON.generate('version' => INDEX_VERSION, 'sessions' => sessions))
+    File.rename(tmp, INDEX)
   end
   sessions
 end
