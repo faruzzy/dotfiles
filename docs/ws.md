@@ -40,7 +40,8 @@ under `~/github` (e.g. `work/customer-portal`). Running it again for the same br
 the existing workspace.
 
 A new worktree only gets tracked files, so `ws` copies the main checkout's gitignored `.env*` and
-`*.pem` files (e.g. mkcert certificates for a dev server on HTTPS). It doesn't install
+`*.pem` files (e.g. mkcert certificates for a dev server on HTTPS). Edits to those copies go away
+with the workspace; make lasting changes in the main checkout. It doesn't install
 dependencies; it prints the command to run (`npm ci`, `pnpm install`, ...).
 
 ### `ws pr <number>`
@@ -78,14 +79,13 @@ Run it inside the workspace. It removes the session (and everything running in i
 and the branch, after checking that nothing is lost. It refuses when:
 
 - there are uncommitted changes
-- `.env*` / `*.pem` files differ from the main checkout's (copy what you need first)
 - the branch has commits on no remote, or its remote branch was deleted without its commits landing
   in the default branch (squash merges count as landed, and so does a branch contained in a merged
   PR's head, which covers PRs that gained commits you never pulled)
 - a Neovim in the session, or anywhere holding the worktree's files, has unsaved buffers
 
 `ws done --force` skips the commit checks, for work you mean to drop (an experiment, a closed PR).
-It still refuses on uncommitted changes, changed `.env*` / `*.pem` files and unsaved buffers.
+It still refuses on uncommitted changes and unsaved buffers.
 
 It moves you to your previous session first, so the terminal stays open. Claude's conversation is
 kept: running `ws new` for that branch again continues it.
@@ -167,7 +167,6 @@ something to prune.
 It only removes a workspace exactly as `ws review` left it, and keeps (saying why) one that:
 
 - has uncommitted changes, or commits since the review
-- has `.env*` / `*.pem` files that differ from the main checkout's
 - has a Neovim with unsaved buffers
 - isn't under `~/github/.worktrees`
 

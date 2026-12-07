@@ -628,22 +628,12 @@ def cmd_done(force: false)
   changes = git!('status', '--porcelain', dir: path).lines.size
   die("#{changes} uncommitted change(s) in #{path}") if changes.positive?
 
-  changed_env = changed_local_files(main, path)
-  die("#{changed_env.join(', ')} differ from the main checkout's (or are new there): copy what you need first") if changed_env.any?
-
   check_published(main, branch) unless force
 
   check_neovims(name, path)
   tip = git!('rev-parse', '--short', branch, dir: main)
   remove_workspace(main, path, branch, name)
   notify("removed #{path} and branch #{branch} (was #{tip})")
-end
-
-# Ignored files vanish with the worktree; .env files and certificates are the ones that hold settings
-def changed_local_files(main, path)
-  ignored_local_files(path).reject do
-    File.file?(File.join(main, _1)) && FileUtils.compare_file(File.join(path, _1), File.join(main, _1))
-  end
 end
 
 # Kills the workspace's session, then removes its worktree and branch. The caller checks first
@@ -1086,7 +1076,6 @@ end
 def kept_because(ws)
   return "it isn't under #{ROOT}" unless ws[:path].start_with?("#{ROOT}/")
   return 'it has uncommitted changes' unless git('--no-optional-locks', 'status', '--porcelain', dir: ws[:path]).to_s.empty?
-  return "#{changed_local_files(ws[:main], ws[:path]).join(', ')} changed" if changed_local_files(ws[:main], ws[:path]).any?
 
   head = git('rev-parse', 'HEAD', dir: ws[:path])
   "it has commits since the review (yours?)" unless File.exist?(File.join(ws[:dir], "#{head}.md"))

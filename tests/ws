@@ -141,9 +141,6 @@ ok "done: refuses with uncommitted changes" "refuses '$wt/feat' 'uncommitted'"
 (cd "$wt/feat" && git add file && git commit -qm work)
 ok "done: refuses with unpushed commits" "refuses '$wt/feat' 'remote'"
 (cd "$wt/feat" && git push -q -u origin feat 2>/dev/null)
-echo 'SECRET=2' > "$wt/feat/.env"
-ok "done: refuses when .env differs from the main checkout's" "refuses '$wt/feat' '.env'"
-cp "$APP/.env" "$wt/feat/.env"
 
 # Neovims: in the session (unsaved, silent, no socket) and elsewhere (unsaved worktree file)
 start_unsaved_nvim =work/app/feat: file
@@ -471,9 +468,6 @@ echo '[]' > "$PRS"
 echo wip > "$wt/pr-branch/wip.txt"
 ok "prune: keeps a closed PR's workspace with uncommitted changes" "'$WS' prune --yes 2>&1 | grep -q 'Keeping.*uncommitted' && [ -d '$wt/pr-branch' ]"
 rm "$wt/pr-branch/wip.txt"; git -C "$wt/pr-branch" commit -q --allow-empty -m mine
-echo 'SECRET=edited' > "$wt/pr-branch/.env"
-ok "prune: keeps a closed PR's workspace whose .env was changed" "'$WS' prune --yes 2>&1 | grep -q 'Keeping.*\.env changed' && [ -f '$wt/pr-branch/.env' ]"
-cp "$APP/.env" "$wt/pr-branch/.env"
 ok "prune: keeps a closed PR's workspace with commits since the review" "'$WS' prune --yes 2>&1 | grep -q 'Keeping.*commits since the review' && [ -d '$wt/pr-branch' ]"
 git -C "$wt/pr-branch" reset -q --hard HEAD~1
 ok "prune: a gh failure doesn't make a repo's PRs look closed" "PRS=/nonexistent '$WS' prune --yes 2>&1 | grep -q 'gh pr list failed' && [ -d '$wt/pr-branch' ]"
