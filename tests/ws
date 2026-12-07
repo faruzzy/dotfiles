@@ -17,7 +17,7 @@ trap cleanup EXIT
 
 pass=0 fail=0
 ok() { if eval "$2"; then pass=$((pass+1)); echo "PASS $1"; else fail=$((fail+1)); echo "FAIL $1"; fi; }
-done_in() { (cd "$1" && "$WS" done 2>&1); }
+done_in() { (cd "$1" && "$WS" done "${@:2}" 2>&1); }
 # Polls a condition instead of guessing a sleep; fails the run if it never holds
 wait_for() { local i; for i in $(seq 50); do eval "$1" && return 0; sleep 0.1; done; echo "  timed out waiting for: $1"; return 1; }
 nv() { "$REAL_NVIM" --headless --server "$1" "${@:2}" </dev/null 2>/dev/null; }
@@ -29,9 +29,9 @@ start_unsaved_nvim() {
   nv "$sock" --remote-send 'ichanged<Esc>'; wait_for '[ "$(modified "$sock")" = 1 ]'
 }
 quit_nvim() { nv "$sock" --remote-send '<Esc>:qa!<CR>'; wait_for '[ ! -S "$sock" ]'; }
-refuses() { out=$(done_in "$1"); local code=$?; [ $code -ne 0 ] && [ -d "$1" ] && grep -q "$2" <<<"$out" || { echo "  got (exit $code): $out"; false; }; }
+refuses() { out=$(done_in "$1" "${@:3}"); local code=$?; [ $code -ne 0 ] && [ -d "$1" ] && grep -q "$2" <<<"$out" || { echo "  got (exit $code): $out"; false; }; }
 
-export HOME=$T/home WS_ROOT=$T/home/github/.worktrees TMPDIR=$T/tmp/ CLAUDE_CONFIG_DIR=$T/claude PRS=$T/prs.json
+export HOME=$T/home WS_ROOT=$T/home/github/.worktrees TMPDIR=$T/tmp/ CLAUDE_CONFIG_DIR=$T/claude PRS=$T/prs.json MERGED=$T/merged.json
 NVDIR=$TMPDIR/nvim.$(id -un)
 mkdir -p "$HOME/github/work" "$NVDIR" "$T/stub" "$T/fake"
 chmod 700 "$NVDIR" # Neovim only uses nvim.<user> when it is private
@@ -63,6 +63,7 @@ case "$*" in
   "pr view 7 "*) echo '{"headRefName":"their-feature","isCrossRepository":true}' ;;
   "pr view 9 "*) echo '{"headRefName":"not-on-origin","isCrossRepository":false}' ;;
   "api user "*) echo me ;;
+  "pr list --head sq2 --base main --state merged --json number,headRefOid") cat "$MERGED" 2>/dev/null || echo '[]' ;;
   "pr list "*) cat "$PRS" ;;
   *) echo "no such PR" >&2; exit 1 ;;
 esac
@@ -192,11 +193,31 @@ ok "done: refuses a gone branch with a commit that never landed" "refuses '$wt/s
 (cd "$wt/sq" && git reset -q --hard HEAD~1)
 ok "done: removes a gone branch that was squash-merged" "(cd '$wt/sq' && '$WS' done >/dev/null 2>&1) && [ ! -d '$wt/sq' ]"
 
+# --- ws done: squash-merged PR (#12) that gained a commit this checkout never pulled
+(cd "$APP" && "$WS" new sq2 >/dev/null 2>&1)
+(cd "$wt/sq2" && echo a > sq2.txt && git add sq2.txt && git commit -qm sq2 && git push -q -u origin sq2 2>/dev/null)
+( cd "$T/seed" && git pull -q && git fetch -q origin sq2 && git checkout -q -b sq2 origin/sq2 && echo b > other.txt &&
+  git add other.txt && git commit -qm 'pushed from elsewhere' && git push -q origin sq2 && git push -q origin sq2:refs/pull/12/head &&
+  git checkout -q main && git merge -q --squash sq2 && git commit -qm 'sq2 (#12)' && git push -q origin main && git push -q origin --delete sq2 )
+git -C "$APP" fetch -q --prune
+ok "done: refuses a squash that doesn't match the branch when gh knows no merged PR" "refuses '$wt/sq2' 'remote branch was deleted'"
+echo "[{\"number\":12,\"headRefOid\":\"$(git -C "$T/origin.git" rev-parse refs/pull/12/head)\"}]" > "$MERGED"
+(cd "$wt/sq2" && echo more >> sq2.txt && git commit -qam 'follow-up, never pushed')
+ok "done: refuses a commit that isn't in the merged PR's head" "refuses '$wt/sq2' 'remote branch was deleted'"
+(cd "$wt/sq2" && git reset -q --hard HEAD~1)
+ok "done: removes a branch contained in a merged PR's head" "(cd '$wt/sq2' && '$WS' done >/dev/null 2>&1) && [ ! -d '$wt/sq2' ]"
+rm "$MERGED"
+
 # --- ws done: upstream deleted without merging (closed PR)
 (cd "$APP" && "$WS" new closed >/dev/null 2>&1)
 (cd "$wt/closed" && echo c > c.txt && git add c.txt && git commit -qm c && git push -q -u origin closed 2>/dev/null)
 git -C "$APP" push -q origin --delete closed 2>/dev/null; git -C "$APP" fetch -q --prune
 ok "done: refuses a gone branch that was never merged" "refuses '$wt/closed' 'remote branch was deleted'"
+echo d > "$wt/closed/d.txt"
+ok "done --force: still refuses uncommitted changes" "refuses '$wt/closed' 'uncommitted' --force"
+rm "$wt/closed/d.txt"
+(cd "$wt/closed" && echo more >> c.txt && git commit -qam 'never pushed')
+ok "done --force: removes a branch whose commits are on no remote" "(cd '$wt/closed' && '$WS' done --force >/dev/null 2>&1) && [ ! -d '$wt/closed' ] && ! git -C '$APP' show-ref --verify --quiet refs/heads/closed"
 
 # --- milestone 2: the picker and its commands
 (cd "$APP" && "$WS" new pick-me >/dev/null 2>&1)

@@ -80,8 +80,12 @@ and the branch, after checking that nothing is lost. It refuses when:
 - there are uncommitted changes
 - `.env*` / `*.pem` files differ from the main checkout's (copy what you need first)
 - the branch has commits on no remote, or its remote branch was deleted without its commits landing
-  in the default branch (squash merges count as landed)
+  in the default branch (squash merges count as landed, and so does a branch contained in a merged
+  PR's head, which covers PRs that gained commits you never pulled)
 - a Neovim in the session, or anywhere holding the worktree's files, has unsaved buffers
+
+`ws done --force` skips the commit checks, for work you mean to drop (an experiment, a closed PR).
+It still refuses on uncommitted changes, changed `.env*` / `*.pem` files and unsaved buffers.
 
 It moves you to your previous session first, so the terminal stays open. Claude's conversation is
 kept: running `ws new` for that branch again continues it.

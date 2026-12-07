@@ -8,6 +8,7 @@
 #   ws new <branch>   create (or switch to) the workspace for <branch> in the current repo
 #   ws pr <number>    the same for a GitHub pull request (gh)
 #   ws done           remove the current workspace: session, worktree and branch
+#                     (--force: even with commits that are on no remote)
 #   ws review         review other people's new PRs with Claude, in their own workspaces
 #                     (--max <n>, --dry-run); the repos and prompt are in ~/.config/ws/review.json
 #   ws prune          remove reviewed workspaces whose PR was merged or closed (--yes: don't ask)
@@ -557,13 +558,26 @@ def check_neovims(name, path)
 end
 
 # Whether everything on `branch` is in `base`: merged, or squash-merged (a commit in `base` with
-# the same patch as the whole branch, the way GitHub squash-merges)
+# the same patch as the whole branch, the way GitHub squash-merges), or part of a merged PR
 def landed?(branch, base, main)
   return true if git('merge-base', '--is-ancestor', branch, base, dir: main)
 
   fork = git('merge-base', base, branch, dir: main) or return false
   squashed = git('commit-tree', "#{branch}^{tree}", '-p', fork, '-m', 'ws', dir: main) or return false
-  git('cherry', base, squashed, dir: main)&.start_with?('-') || false
+  git('cherry', base, squashed, dir: main)&.start_with?('-') || in_merged_pr?(branch, base, main)
+end
+
+# Whether `branch` is contained in the head of a PR from it merged into `base`. Catches a squash
+# merge of a PR that gained commits this checkout never pulled, whose squash no longer matches the
+# local branch. Ancestry is checked against gh's head commit, not FETCH_HEAD: gh may resolve a
+# different repo than origin, and another fetch can replace FETCH_HEAD
+def in_merged_pr?(branch, base, main)
+  out = run('gh', 'pr', 'list', '--head', branch, '--base', base.delete_prefix('origin/'), '--state', 'merged',
+            '--json', 'number,headRefOid', chdir: main) or return false
+  JSON.parse(out).any? do |pr|
+    git('fetch', '--quiet', 'origin', "pull/#{pr['number']}/head", dir: main) &&
+      git('merge-base', '--is-ancestor', branch, pr['headRefOid'], dir: main)
+  end
 end
 
 # puts that survives its terminal going away with a killed session
@@ -579,7 +593,32 @@ rescue Errno::EIO
   nil # the terminal went away with the session
 end
 
-def cmd_done
+# Dies unless every commit on `branch` is on a remote or landed
+def check_published(main, branch)
+  # A deleted upstream usually means merged on GitHub, but not always (closed PR, a later local
+  # commit), so check that the commits landed
+  if git('for-each-ref', '--format=%(upstream:track)', "refs/heads/#{branch}", dir: main) == '[gone]'
+    base = default_branch(main)
+    unless base && landed?(branch, base, main)
+      die("#{branch}'s remote branch was deleted, but not all of it is in #{base || 'the default branch'} " \
+          "or a merged PR: check `git log`, or drop it with `ws done --force`")
+    end
+  else
+    # A fork PR's commits live under GitHub's pull/<n>/head, which is never a remote branch:
+    # only commits added here count, checked against the PR's current head
+    published = []
+    if (pr = fork_pr(branch))
+      git('fetch', '--quiet', 'origin', "pull/#{pr}/head", dir: main) or
+        die("couldn't fetch PR ##{pr} from origin to check #{branch}; try again online")
+      published = [git!('rev-parse', 'FETCH_HEAD', dir: main)]
+    end
+    unpushed = git!('rev-list', '--count', branch, '--not', '--remotes', *published, dir: main).to_i
+    die("#{unpushed} commit(s) on #{branch} aren't on any remote: push them, or drop them with `ws done --force`") if unpushed.positive?
+  end
+end
+
+# force: skips the checks that the branch's commits are on a remote, for work you mean to drop
+def cmd_done(force: false)
   main = main_checkout
   path = run('git', 'rev-parse', '--show-toplevel') or die('not in a git repository')
   die("#{path} is the main checkout, not a workspace") if path == main
@@ -592,29 +631,12 @@ def cmd_done
   changed_env = changed_local_files(main, path)
   die("#{changed_env.join(', ')} differ from the main checkout's (or are new there): copy what you need first") if changed_env.any?
 
-  # A deleted upstream usually means merged on GitHub, but not always (closed PR, a later local
-  # commit), so check that the commits landed
-  if git('for-each-ref', '--format=%(upstream:track)', "refs/heads/#{branch}", dir: main) == '[gone]'
-    base = default_branch(main)
-    unless base && landed?(branch, base, main)
-      die("#{branch}'s remote branch was deleted, but not all of it is in #{base || 'the default branch'}: check `git log` first")
-    end
-  else
-    # A fork PR's commits live under GitHub's pull/<n>/head, which is never a remote branch:
-    # only commits added here count, checked against the PR's current head
-    published = []
-    if (pr = fork_pr(branch))
-      git('fetch', '--quiet', 'origin', "pull/#{pr}/head", dir: main) or
-        die("couldn't fetch PR ##{pr} from origin to check #{branch}; try again online")
-      published = [git!('rev-parse', 'FETCH_HEAD', dir: main)]
-    end
-    unpushed = git!('rev-list', '--count', branch, '--not', '--remotes', *published, dir: main).to_i
-    die("#{unpushed} commit(s) on #{branch} aren't on any remote: push or merge them first") if unpushed.positive?
-  end
+  check_published(main, branch) unless force
 
   check_neovims(name, path)
+  tip = git!('rev-parse', '--short', branch, dir: main)
   remove_workspace(main, path, branch, name)
-  notify("removed #{path} and branch #{branch}")
+  notify("removed #{path} and branch #{branch} (was #{tip})")
 end
 
 # Ignored files vanish with the worktree; .env files and certificates are the ones that hold settings
@@ -1119,7 +1141,7 @@ when 'pr'
   rescue Errno::ENOENT
     die('gh is not installed (brew install gh)')
   end
-when 'done' then cmd_done
+when 'done' then cmd_done(force: ARGV.include?('--force'))
 when 'review' then cmd_review(ARGV)
 when 'prune' then cmd_prune(ARGV)
 when '_list' then cmd_list
