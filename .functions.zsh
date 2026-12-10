@@ -608,7 +608,10 @@ _rg_widget() {
 tmux_words() {
   local pane_id="$1"
   local result
-  result=$(tmuxwords.rb --all --scroll 1000 --min 5 | fzf --multi | paste -sd ' ' -) || return
+  # Strip leading glyphs like Claude's "● " and the prompt's "→ " so whole lines paste as commands.
+  result=$(tmuxwords.rb --all --scroll 1000 --min 5 |
+    perl -CS -pe 's/^(?:[^\x00-\x7F]\s+)+//' | awk '!seen[$0]++' |
+    fzf --multi | paste -sd ' ' -) || return
   tmux send-keys -t "$pane_id" "$result"
 }
 
