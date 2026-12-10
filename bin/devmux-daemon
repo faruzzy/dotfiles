@@ -1,0 +1,10 @@
+#!/bin/zsh
+# The persistent `devmux daemon`, run by launchd (setup_devmux in install.sh), which also names it
+# in System Settings > Login Items. launchd starts jobs without a shell environment: .zshenv gives
+# PATH, mise shims provide per-worktree runtimes (node/npm/pnpm/ruby), and .extra loads local env.
+source ~/.zshenv
+if command -v mise >/dev/null 2>&1; then
+  eval "$(mise activate zsh --shims)"
+fi
+[[ -f ~/.extra ]] && source ~/.extra </dev/null
+exec devmux daemon "$@"

@@ -536,6 +536,84 @@ EOF
     log_success "Scheduled ws review on weekdays at 6:30 (log: ~/Library/Logs/ws-review.log)"
 }
 
+# Clone/update ../devmux, build it into ~/.local/bin/devmux, and run it under launchd where
+# ~/.config/devmux/config.toml exists (that file is the opt-in, like review.json).
+setup_devmux() {
+    local repo_dir bin_dir bin label plist
+    repo_dir="$(dirname "$SCRIPT_DIR")/devmux"
+    bin_dir="$HOME/.local/bin"
+    bin="$bin_dir/devmux"
+    label="local.dotfiles.devmux"
+    plist="$HOME/Library/LaunchAgents/$label.plist"
+
+    if [[ -d "$repo_dir/.git" ]]; then
+        git -C "$repo_dir" pull --ff-only --quiet || log_warning "Could not update $repo_dir (local changes?)"
+    elif [[ ! -e "$repo_dir" ]]; then
+        if command_exists gh && gh auth status &>/dev/null; then
+            gh repo clone faruzzy/devmux "$repo_dir" -- --quiet || log_warning "Failed to clone faruzzy/devmux"
+        elif ! git clone --quiet https://github.com/faruzzy/devmux "$repo_dir"; then
+            log_warning "Failed to clone faruzzy/devmux"
+        fi
+    fi
+
+    if [[ -f "$repo_dir/go.mod" ]]; then
+        log_info "Building devmux from $repo_dir..."
+        mkdir -p "$bin_dir"
+        if command_exists mise && mise which go &>/dev/null; then
+            mise exec -- go -C "$repo_dir" build -o "$bin" ./cmd/devmux || {
+                log_warning "Failed to build devmux"
+                return 0
+            }
+        elif command_exists go; then
+            go -C "$repo_dir" build -o "$bin" ./cmd/devmux || {
+                log_warning "Failed to build devmux"
+                return 0
+            }
+        else
+            log_warning "go not found; skipping devmux build"
+            return 0
+        fi
+        log_success "Installed devmux to $bin"
+    fi
+
+    if [[ ! -f "$HOME/.config/devmux/config.toml" ]]; then
+        log_info "Skipping devmux launchd agent: no ~/.config/devmux/config.toml"
+        return 0
+    fi
+    if [[ ! -x "$bin" ]]; then
+        log_warning "Found ~/.config/devmux/config.toml but $bin is not installed"
+        return 0
+    fi
+
+    mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+    cat > "$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>$label</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>$SCRIPT_DIR/bin/devmux-daemon</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>$HOME/Library/Logs/devmux.log</string>
+    <key>StandardErrorPath</key>
+    <string>$HOME/Library/Logs/devmux.log</string>
+</dict>
+</plist>
+EOF
+    plutil -lint -s "$plist" || { log_warning "Generated an invalid plist: $plist"; return 0; }
+    launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$plist" || { log_warning "Failed to load devmux agent ($label)"; return 0; }
+    log_success "Loaded devmux launchd agent (log: ~/Library/Logs/devmux.log)"
+}
+
 # Use the repo's tracked hooks (.githooks), e.g. reloading AeroSpace after a pull changes its config
 setup_repo_git_hooks() {
     git -C "$SCRIPT_DIR" config core.hooksPath .githooks
@@ -599,6 +677,7 @@ main() {
         WORK_COMPUTER=0
     fi
     setup_ws_review
+    setup_devmux
     setup_repo_git_hooks
     setup_aerospace
     setup_antidote

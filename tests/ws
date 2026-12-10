@@ -502,5 +502,37 @@ printf '{"%s": {"command": "cd web && npm run dev"}}\n' "$APP" > "$HOME/.config/
 ok "serve: a command it can't recognise when running is refused, not started on every switch" "row '$wt/quiet' | grep -q '▶ dev :48123' && ! row '$wt/det' | grep -q '▶ dev'"
 cp "$T/serve.json" "$HOME/.config/ws/serve.json"
 
+# --- devmux integration: picker/preview badges, port deduplication, and stop on ws done
+cat > "$T/stub/devmux" <<EOF
+#!/bin/sh
+case "\$1" in
+  status)
+    cat <<JSON
+{
+  "listeners": [
+    {"name": "http", "addr": "127.0.0.1:8080", "scheme": "http"},
+    {"name": "app", "addr": "127.0.0.1:3000", "scheme": "http"}
+  ],
+  "instances": [
+    {"repo": "app", "workspace": "work/app/quiet", "branch": "quiet", "slug": "quiet", "path": "$wt/quiet", "port": 48123, "state": "ready", "active": true},
+    {"repo": "app", "workspace": "work/app/det", "branch": "det", "slug": "det", "path": "$wt/det", "port": 59001, "state": "ready", "active": false}
+  ]
+}
+JSON
+    ;;
+  stop)
+    echo "\$2" >> "$T/devmux-stopped"
+    ;;
+esac
+EOF
+chmod +x "$T/stub/devmux"
+ok "devmux: picker shows active fixed port and hides duplicate script on the same port" "row '$wt/quiet' | grep -q '▶ devmux :3000' && ! row '$wt/quiet' | grep -q '▶ dev :48123'"
+ok "devmux: picker shows warm background server" "row '$wt/det' | grep -q '▶ devmux warm :59001'"
+ok "devmux: preview shows active and pinned URLs" "'$WS' _preview '$wt/quiet' | grep -q 'http://localhost:3000' && '$WS' _preview '$wt/quiet' | grep -q 'http://quiet.app.localhost:8080'"
+rm -f "$wt/quiet/setup-ran"
+(cd "$wt/quiet" && "$WS" done --force >/dev/null 2>&1)
+ok "devmux: ws done stops the workspace's devmux server before removing the worktree" "grep -qx 'work/app/quiet' '$T/devmux-stopped' && [ ! -d '$wt/quiet' ]"
+rm -f "$T/stub/devmux"
+
 echo; echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

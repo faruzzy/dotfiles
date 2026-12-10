@@ -413,23 +413,74 @@ def script_label(script, ws)
   color("▶ #{script[:name]}#{script[:ports].map { " :#{_1}" }.join}#{where}", :magenta)
 end
 
+# Managed servers from a running devmux daemon, or empty when devmux isn't installed or running
+def devmux_status
+  out = run('devmux', 'status', '--json')
+  return { listeners: [], by_path: {} } unless out && !out.empty?
+
+  data = JSON.parse(out)
+  by_path = Array(data['instances']).each_with_object({}) do |inst, map|
+    map[resolved(inst['path'].to_s)] = inst if inst['path']
+  end
+  { listeners: Array(data['listeners']), by_path: }
+rescue Errno::ENOENT, JSON::ParserError
+  { listeners: [], by_path: {} }
+end
+
+def devmux_fixed_port(listeners, repo)
+  ln = listeners.find { _1['name'] == repo }
+  ln && ln['addr'].to_s[/:(\d+)\z/, 1]
+end
+
+def devmux_label(inst, listeners)
+  case inst['state']
+  when 'ready'
+    if inst['active']
+      port = devmux_fixed_port(listeners, inst['repo']) || inst['port']
+      color("▶ devmux :#{port}", :magenta)
+    else
+      color("▶ devmux warm :#{inst['port']}", :dim)
+    end
+  when 'failed' then color('▶ devmux failed', :yellow)
+  else color("▶ devmux #{inst['state']}", :dim)
+  end
+end
+
+def devmux_urls(inst, listeners)
+  urls = []
+  if inst['active'] && (fixed = listeners.find { _1['name'] == inst['repo'] })
+    port = fixed['addr'].to_s[/:(\d+)\z/, 1]
+    urls << "#{fixed['scheme']}://localhost:#{port}" if port
+  end
+  listeners.select { %w[http https].include?(_1['name']) }.each do |ln|
+    port = ln['addr'].to_s[/:(\d+)\z/, 1]
+    next unless port
+
+    urls << "#{ln['scheme']}://#{inst['slug']}.#{inst['repo']}.localhost:#{port}"
+  end
+  urls
+end
+
 # One line per workspace, for fzf: <path>\t<what you see>
 def cmd_list
   procs = processes
   claude = Thread.new { claude_panes(procs) }
   running = Thread.new { scripts(procs) }
+  devmux = Thread.new { devmux_status }
   sessions = run('tmux', 'list-sessions', '-F', '#{session_name}').to_s.lines.map(&:chomp)
-  rows = in_parallel(workspaces) { list_row(_1, sessions, claude.value, running.value) }
+  rows = in_parallel(workspaces) { list_row(_1, sessions, claude.value, running.value, devmux.value) }
   rows.each { puts _1 }
 end
 
 # <path>\t<what you see>, for fzf
-def list_row(ws, sessions, claude, running)
+def list_row(ws, sessions, claude, running, devmux)
   # --no-optional-locks: a background read mustn't make a commit in that workspace fail
   changes = git('--no-optional-locks', 'status', '--porcelain', dir: ws[:path]).to_s.lines.size
   counts = git('rev-list', '--left-right', '--count', '@{u}...HEAD', dir: ws[:path])
   gone = ws[:branch] && git('for-each-ref', '--format=%(upstream:track)', "refs/heads/#{ws[:branch]}", dir: ws[:path]) == '[gone]'
   behind, ahead = counts&.split&.map(&:to_i)
+  dm = devmux[:by_path][ws[:path]]
+  ws_scripts = running.select { inside?(_1[:cwd], ws[:path]) && !(dm && _1[:ports].include?(dm['port'])) }
   info = [
     sessions.include?(ws[:name]) ? color('●', :green) : color('○', :dim),
     ws[:name] + (ws[:path] == ws[:main] ? color(' (main checkout)', :dim) : ''),
@@ -441,7 +492,8 @@ def list_row(ws, sessions, claude, running)
     (color('no upstream', :dim) unless counts || gone || fork_pr(ws[:branch])),
     (color('detached', :yellow) unless ws[:branch]),
     review_status(ws),
-    *running.select { inside?(_1[:cwd], ws[:path]) }.map { script_label(_1, ws) },
+    (devmux_label(dm, devmux[:listeners]) if dm),
+    *ws_scripts.map { script_label(_1, ws) },
     (claude_status(*claude[ws[:name]]) if claude.key?(ws[:name]))
   ].compact.join('  ')
   "#{ws[:path]}\t#{info}"
@@ -459,7 +511,17 @@ def cmd_preview(path)
   report = branch && File.join(review_dir(main_of(path), branch), "#{git('rev-parse', 'HEAD', dir: path)}.md")
   puts '', color('Review', :green), File.read(report) if report && File.exist?(report)
 
-  running = scripts(processes).select { inside?(_1[:cwd], path) }
+  devmux = devmux_status
+  dm = devmux[:by_path][resolved(path)]
+  if dm
+    puts '', 'Devmux'
+    role = dm['active'] ? 'active' : 'warm'
+    puts "  #{devmux_label(dm, devmux[:listeners])}  (#{role}, loopback :#{dm['port']})"
+    devmux_urls(dm, devmux[:listeners]).each { puts "  #{color(_1, :cyan)}" }
+    puts "  #{color(dm['last_error'], :yellow)}" if dm['last_error'] && !dm['last_error'].empty?
+  end
+
+  running = scripts(processes).select { inside?(_1[:cwd], path) && !(dm && _1[:ports].include?(dm['port'])) }
   return if running.empty?
 
   puts '', 'Running'
@@ -650,6 +712,7 @@ def remove_workspace(main, path, branch, name)
     end
   end
   system('tmux', 'kill-session', '-t', "=#{name}", err: File::NULL) if session?(name)
+  system('devmux', 'stop', name, out: File::NULL, err: File::NULL)
   git!('worktree', 'remove', path, dir: main)
   git!('branch', '-D', branch, dir: main)
 end
