@@ -907,7 +907,13 @@ end
 # Open PRs by others, updated since `since`, that nobody has reviewed at their current head: not
 # ws (a report for that commit) and not you on GitHub
 def review_candidates(main, me, since)
-  out, err, status = Open3.capture3('gh', 'pr', 'list', '--state', 'open', '--limit', '100', '--json', PR_FIELDS, chdir: main)
+  list = -> { Open3.capture3('gh', 'pr', 'list', '--state', 'open', '--limit', '100', '--json', PR_FIELDS, chdir: main) }
+  out, err, status = list.()
+  # One retry: a dropped connection (connection reset by peer) shouldn't cost the repo its day
+  unless status.success?
+    sleep 5
+    out, err, status = list.()
+  end
   raise Skip, "gh pr list failed: #{err.strip}" unless status.success?
   JSON.parse(out).select do |pr|
     sha = pr['headRefOid']
@@ -977,11 +983,13 @@ def run_review(main, pr, path, instructions)
                                     '--tools', 'Read,Grep,Glob', '--add-dir', dir, '--output-format', 'json',
                                     stdin_data: prompt, chdir: path)
   result = JSON.parse(out) rescue nil
-  raise Skip, "claude failed: #{err.strip.lines.last || "exit #{status.exitstatus}"}" unless status.success? && result
-
-  yield result['total_cost_usd'].to_f
-  text = result['result'].to_s
-  raise Skip, "claude failed: #{text.lines.first&.strip}" if result['is_error']
+  yield result['total_cost_usd'].to_f if result
+  text = result&.dig('result').to_s
+  unless status.success? && result && !result['is_error']
+    # With --output-format json, Claude reports its errors (API unreachable, …) in the result
+    detail = text.lines.map(&:strip).find { !_1.empty? } || err.strip.lines.last || "exit #{status.exitstatus}"
+    raise Skip, "claude failed: #{detail}"
+  end
   raise Skip, 'the report has no VERDICT line (cut short?)' unless text.match?(/^VERDICT:/)
 
   report = File.join(dir, "#{sha}.md")
@@ -1011,6 +1019,7 @@ end
 # --notify (the scheduled run): the summary, or why it stopped, as a macOS notification
 def cmd_review(args)
   notify = args.delete('--notify')
+  await_awake_mac if notify
   summary, incomplete = review(args)
   mac_notification(summary) if notify
   # A run that finished but couldn't reach every repo: its summary says which, and it exits 1
@@ -1021,11 +1030,23 @@ rescue SystemExit => e
   raise
 end
 
-# The morning run ends before anyone is at the Mac, and a notification posted while the screen is
-# locked goes straight to Notification Center. Holds it (up to 10 hours) until the screen is
-# unlocked and the keyboard or mouse was used in the last minute
+# launchd starts the morning run in a dark wake, which sleeps again within seconds and takes the
+# network with it, failing every review in flight. Starts once someone's at the Mac, then waits
+# (up to 15 minutes) for Wi-Fi to reach GitHub
+def await_awake_mac
+  unless wait_for_user
+    # A later dark wake would fail the reviews again. PRs last updated the day before this run
+    # aren't picked up by the next one
+    puts 'Nobody came to the Mac within 10 hours: skipping this run'
+    exit
+  end
+  wait_until(15 * 60, every: 5) { system('gh', 'api', 'user', '--silent', err: File::NULL) }
+end
+
+# Up to 10 hours, until the screen is unlocked and the keyboard or mouse was used in the last
+# minute. A notification posted while the screen is locked goes straight to Notification Center
 def wait_for_user
-  wait_until(10 * 3600, every: 15) do
+  wait_until(10 * 3600, every: 5) do
     locked = stdout_of('ioreg', '-n', 'Root', '-d1').include?('"CGSSessionScreenIsLocked"=Yes')
     idle = stdout_of('ioreg', '-c', 'IOHIDSystem')[/"HIDIdleTime" = (\d+)/, 1].to_i / 1e9
     !locked && idle < 60

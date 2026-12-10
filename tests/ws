@@ -31,7 +31,7 @@ start_unsaved_nvim() {
 quit_nvim() { nv "$sock" --remote-send '<Esc>:qa!<CR>'; wait_for '[ ! -S "$sock" ]'; }
 refuses() { out=$(done_in "$1" "${@:3}"); local code=$?; [ $code -ne 0 ] && [ -d "$1" ] && grep -q "$2" <<<"$out" || { echo "  got (exit $code): $out"; false; }; }
 
-export HOME=$T/home WS_ROOT=$T/home/github/.worktrees TMPDIR=$T/tmp/ CLAUDE_CONFIG_DIR=$T/claude PRS=$T/prs.json MERGED=$T/merged.json
+export HOME=$T/home WS_ROOT=$T/home/github/.worktrees TMPDIR=$T/tmp/ CLAUDE_CONFIG_DIR=$T/claude PRS=$T/prs.json MERGED=$T/merged.json LOCKED=$T/locked
 NVDIR=$TMPDIR/nvim.$(id -un)
 mkdir -p "$HOME/github/work" "$NVDIR" "$T/stub" "$T/fake"
 chmod 700 "$NVDIR" # Neovim only uses nvim.<user> when it is private
@@ -49,6 +49,7 @@ echo "claude \$*" >> "$T/claude-args"
 case " \$* " in *" -p "*)
   cat > "$T/review-prompt"
   grep -q FAILME "$T/review-prompt" && exit 1
+  grep -q APIDOWN "$T/review-prompt" && printf '%s\n' '{"is_error":true,"result":"API Error: server unreachable (ENOTFOUND)"}' && exit 1
   grep -q NOVERDICT "$T/review-prompt" && printf '%s\n' '{"is_error":false,"total_cost_usd":0.25,"result":"Premise: cut short"}' && exit 0
   printf '%s\n' '{"is_error":false,"total_cost_usd":0.5,"result":"Premise: SOUND\\nVERDICT: SOUND, 0 blocker, 1 should-fix\\n"}'; exit 0 ;;
 esac
@@ -64,14 +65,16 @@ case "$*" in
   "pr view 9 "*) echo '{"headRefName":"not-on-origin","isCrossRepository":false}' ;;
   "api user "*) echo me ;;
   "pr list --head sq2 --base main --state merged --json number,headRefOid") cat "$MERGED" 2>/dev/null || echo '[]' ;;
+  "pr list --state open --limit 100 "*) [ -f "$PRS.flaky" ] && rm "$PRS.flaky" && echo 'connection reset by peer' >&2 && exit 1; cat "$PRS" ;;
   "pr list "*) cat "$PRS" ;;
   *) echo "no such PR" >&2; exit 1 ;;
 esac
 GH
 chmod +x "$T/stub/gh"
-# Someone at the Mac, so --notify doesn't wait for a user (unlocked: no CGSSessionScreenIsLocked)
+# Someone at the Mac, so --notify doesn't wait for a user, unless $LOCKED exists
 cat > "$T/stub/ioreg" <<'IOREG'
 #!/bin/sh
+[ -f "$LOCKED" ] && echo '"CGSSessionScreenIsLocked"=Yes'
 echo '"HIDIdleTime" = 0'
 IOREG
 chmod +x "$T/stub/ioreg"
@@ -430,6 +433,8 @@ start_unsaved_nvim =work/app/pr-branch: "$wt/pr-branch/notes.txt"
 ok "review: leaves a workspace whose Neovim has unsaved buffers alone" "'$WS' review 2>&1 | grep -q 'unsaved buffer' && [ \"\$(git -C '$wt/pr-branch' rev-parse HEAD)\" != '$sha5' ]"
 quit_nvim; prs NOVERDICT
 ok "review: a report without its VERDICT line isn't saved" "'$WS' review 2>&1 | grep -q 'no VERDICT line' && [ ! -f '$reviews/pr-branch/$sha5.md' ]"
+prs APIDOWN
+ok "review: a failed review says why, from Claude's JSON" "'$WS' review 2>&1 | grep -q 'failed work/app#5.*claude failed: API Error: server unreachable'"
 prs FAILME
 ok "review: a failed review saves nothing, so the next run retries it" "'$WS' review 2>&1 | grep -q 'failed work/app#5' && [ ! -f '$reviews/pr-branch/$sha5.md' ] && '$WS' review --dry-run | grep -q '#5'"
 ok "review: says what's missing without a config" "XDG_CONFIG_HOME='$T/none' '$WS' review 2>&1 | grep -q 'review.json'"
@@ -452,6 +457,19 @@ for mode in '' '--dry-run'; do
 done
 XDG_CONFIG_HOME="$T/none" "$WS" review --notify >/dev/null 2>&1
 ok "review --notify: why it stopped, as a notification" "tail -1 '$T/notified' | grep -q 'review.json'"
+touch "$PRS.flaky"
+ok "review: retries a PR listing that failed once" "'$WS' review 2>&1 | grep -q 'Nothing new to review' && [ ! -f '$PRS.flaky' ]"
+
+# A locked Mac (launchd's dark wake): the scheduled run waits for someone before reviewing
+( cd "$T/seed" && git checkout -q pr-branch && git commit -q --allow-empty -m 'while locked' && git push -q origin pr-branch && git checkout -q main )
+sha5=$(git -C "$T/origin.git" rev-parse pr-branch); prs
+touch "$LOCKED"
+"$WS" review --notify >/dev/null 2>&1 & review_pid=$!
+sleep 3
+ok "review --notify: doesn't start while the Mac is locked" "kill -0 $review_pid 2>/dev/null && [ ! -f '$reviews/pr-branch/$sha5.md' ]"
+rm "$LOCKED"
+wait $review_pid
+ok "review --notify: reviews once someone is at the Mac" "[ -f '$reviews/pr-branch/$sha5.md' ]"
 
 # --- ws prune: workspaces of reviewed PRs that closed go, unless something of yours is in them
 # Only #5 is still open: pr/7 closed

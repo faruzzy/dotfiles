@@ -150,7 +150,10 @@ The prompt file holds the reviewer's instructions; `ws` appends the brief and as
 job runs `bin/ws-review-daily` (listed under that name in System Settings → Login Items), which
 loads `PATH` from `~/.zshenv` and `GITHUB_TOKEN` from `~/.extra`.
 
-- A Mac asleep at 6:30 runs it on wake; one that's shut down skips the day.
+- A Mac asleep at 6:30 starts it once you're at the Mac (screen unlocked, keyboard or mouse in use)
+  and GitHub answers: launchd also runs it in the brief wakes a sleeping Mac makes on its own, which
+  go back to sleep mid-review. One that's shut down skips the day.
+- A failed PR listing is retried once.
 - The summary arrives as a notification ("4 PRs reviewed for $3.10, 1 with blockers"), as does the reason a
   run stopped. macOS sends them as Script Editor: allow its notifications in System Settings.
 - If a configured checkout is missing or GitHub fails to list its PRs, the run finishes reviewing the
