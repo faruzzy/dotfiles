@@ -16,6 +16,9 @@ font-size = 14.5
 font-style = regular
 font-style-bold = bold
 font-style-italic = italic
+# ⧉ (Claude Code's "In <file>" marker): Monaco lacks it, and the fallback, STIX Two Math, draws it
+# taller than a cell
+font-codepoint-map = U+29C9=Apple Symbols
 macos-non-native-fullscreen = true
 
 # Auto-start tmux for new windows
