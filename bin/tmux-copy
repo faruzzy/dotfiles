@@ -3,6 +3,9 @@
 # - Claude Code's line markers (⏺ reply, ⎿ tool result, ❯ prompt, ▎ blockquote bar) become spaces, so the text
 #   keeps its alignment
 # - trailing whitespace is trimmed (tmux pads lines to the pane width)
+# - given the pane width as $ARGV[0], lines that Claude Code wrapped to fit the pane are joined back up, so
+#   paragraphs reflow when pasted into another app. A line counts as wrapped when the next line's first word
+#   wouldn't have fit after it; a next line starting a list item is never joined.
 # - the indentation shared by every non-blank line is removed
 # Idea from justinmk's TextYankPost hook for :terminal yanks.
 use strict;
@@ -19,6 +22,23 @@ pop @lines if $trailing_newline;
 for (@lines) {
   s/^(\s*)[⏺⎿❯▎]/$1 /;
   s/[ \t]+$//;
+}
+
+my $width = shift;
+if ($width) {
+  my (@joined, $prev_len);
+  for (@lines) {
+    my ($word) = /^\s*(\S+)/;
+    if ($prev_len && defined $word && !/^\s*([-*•]|\d+[.)])\s/
+        && $prev_len + 1 + length($word) > $width) {
+      (my $rest = $_) =~ s/^\s+//;
+      $joined[-1] .= " $rest";
+    } else {
+      push @joined, $_;
+    }
+    $prev_len = length;
+  }
+  @lines = @joined;
 }
 
 my ($indent) = sort { $a <=> $b } map { /^( *)/; length $1 } grep { /\S/ } @lines;
