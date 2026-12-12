@@ -10,6 +10,11 @@
 # - PHL 346B1C (Philips wide monitor)
 # Position 1/2 assignments apply here as well (3 doesn't exist, so those
 # workspaces stay wherever they are). Put 'built-in' first to pin one to the laptop.
+#
+# Home with the lid open: the laptop sits under the center Dell, so it becomes
+# position 3 and the right Dell 4. Right-monitor workspaces list [4, 3], and
+# workspaces that prefer 'built-in' at work list a Dell first, so nothing moves.
+# '^DELL U2715H' is the left Dell: a pattern resolves to the leftmost match.
 
 config-version = 2
 start-at-login = true
@@ -49,7 +54,7 @@ outer.top = 2
 outer.right = 5
 
 [workspace-to-monitor-force-assignment]
-'C' = ['built-in', 1] # Canary, built-in display at work; left monitor at home (lid closed)
+'C' = ['^DELL U2715H', 'built-in', 1] # Canary, built-in display at work; left monitor at home
 'L' = 1 # Claude, left monitor
 'X' = 1 # Codex, left monitor
 'V' = ['^PHL 346B1C$', 1] # VS Code, Philips wide monitor at work; left monitor at home
@@ -57,18 +62,18 @@ outer.right = 5
 'P' = 1 # Nord Sound Manager, left monitor
 'R' = 1 # Audio MIDI Setup / Steinberg Download Assistant, left monitor
 'A' = 1 # Safari, left monitor
-'D' = ['built-in', 1] # Things, built-in display at work; left monitor at home (lid closed)
+'D' = ['^DELL U2715H', 'built-in', 1] # Things, built-in display at work; left monitor at home
 'H' = 1 # Dash, left monitor
-'E' = ['built-in', 3] # Outlook, built-in display at work; right monitor at home (lid closed)
-'Q' = ['built-in', 3] # Microsoft Teams, built-in display at work; right monitor at home (lid closed)
+'E' = [4, 3, 'built-in'] # Outlook, built-in display at work; right monitor at home
+'Q' = [4, 3, 'built-in'] # Microsoft Teams, built-in display at work; right monitor at home
 'T' = 2 # Ghostty / Terminal, center monitor
 'F' = 2 # Firefox Developer Edition, center monitor
 'G' = 2 # Logic Pro, center monitor
 'Y' = 2 # Center workspace for apps brought over from other monitors (and Obsidian's Ctrl+Cmd+Left)
-'B' = 3 # Brave, right monitor
-'W' = 3 # Google Chrome, right monitor
-'N' = 3 # Notes / documents, right monitor
-'O' = 3 # Obsidian, right monitor
+'B' = [4, 3] # Brave, right monitor
+'W' = [4, 3] # Google Chrome, right monitor
+'N' = [4, 3] # Notes / documents, right monitor
+'O' = [4, 3] # Obsidian, right monitor
 
 [mode.main.binding]
 # Keep alt-tab free for AltTab.

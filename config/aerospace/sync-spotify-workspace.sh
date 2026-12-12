@@ -18,7 +18,7 @@ while IFS= read -r window_id; do
 done <<< "$spotify_windows"
 
 if aerospace list-apps 2>/dev/null | grep -q 'com.apple.logic10'; then
-    aerospace move-workspace-to-monitor --workspace S 3 >/dev/null 2>&1 || true
+    aerospace move-workspace-to-monitor --workspace S 4 3 >/dev/null 2>&1 || true
 else
     aerospace move-workspace-to-monitor --workspace S 2 >/dev/null 2>&1 || true
 fi

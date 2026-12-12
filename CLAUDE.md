@@ -113,10 +113,10 @@ Popup bindings that run shell functions use `zsh -c "source ~/.functions.zsh; <f
 ### AeroSpace (`config/aerospace/aerospace.toml`)
 
 One workspace per app (`alt-<key>` to switch, `alt-shift-<key>` to move a window). Shared by two setups:
-- **Home**: three `DELL U2715H` monitors, laptop lid closed. Refer to them by position (1 = left, 2 = center, 3 = right): macOS numbers the identical Dells differently on each Mac.
+- **Home**: three `DELL U2715H` monitors, laptop lid closed. Refer to them by position (1 = left, 2 = center, 3 = right): macOS numbers the identical Dells differently on each Mac. With the lid open the laptop sits under the center Dell, so it takes position 3 and the right Dell becomes 4: right-monitor workspaces use `[4, 3]`, and the left Dell is `'^DELL U2715H'` (a pattern resolves to its leftmost match).
 - **Work**: built-in display + one Philips wide monitor (`PHL 346B1C`).
 
-- Workspaces that must land sensibly in both setups use a list in `[workspace-to-monitor-force-assignment]` (first connected match wins), e.g. `['built-in', 3]` or `['^PHL 346B1C$', 1]`.
+- Workspaces that must land sensibly in both setups use a list in `[workspace-to-monitor-force-assignment]` (first connected match wins), e.g. `[4, 3, 'built-in']` or `['^PHL 346B1C$', 1]`.
 - `alt-<key>` bindings are global, so they shadow the same Option shortcut in every app (e.g. `alt-s` is unavailable to fzf).
 - Window-specific behavior that `on-window-detected` can't express (titles set after creation, layouts depending on which apps are open) lives in `sync-*.sh` scripts run on startup and focus change.
 - Validate with `aerospace reload-config`. Inside `run` strings, avoid backslashes and quote monitor names containing spaces (e.g. `"move-node-to-monitor 'DELL U2715H [(]3[)]'"`), or the whole config fails to load.
